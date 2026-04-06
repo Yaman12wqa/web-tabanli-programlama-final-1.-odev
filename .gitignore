@@ -1,0 +1,38 @@
+# ===== Genel =====
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+Thumbs.db
+
+# ===== Node.js / NestJS =====
+node_modules/
+dist/
+.nest/
+coverage/
+*.tsbuildinfo
+apps/nestjs/node_modules/
+apps/nestjs/schema.gql
+
+# ===== Go =====
+go-service/tmp/
+*.exe
+*.test
+*.out
+apps/go-service/bin/
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== Docker =====
+*.tar
+docker-compose.override.yml
+
+# ===== Database =====
+*.sqlite
+*.sqlite3
+pgdata/

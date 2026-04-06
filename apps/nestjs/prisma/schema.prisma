@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int                @id @default(autoincrement())
+  email        String             @unique
+  passwordHash String             @map("password_hash")
+  firstName    String             @map("first_name")
+  lastName     String             @map("last_name")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+  createdEvents Event[]           @relation("EventCreator")
+  participations EventParticipant[]
+
+  @@map("users")
+}
+
+model Event {
+  id              Int                @id @default(autoincrement())
+  title           String
+  description     String
+  category        String
+  city            String
+  date            DateTime
+  maxParticipants Int                @map("max_participants")
+  createdById     Int                @map("created_by_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  createdBy       User               @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  participants    EventParticipant[]
+
+  @@index([category], map: "idx_events_category")
+  @@index([city], map: "idx_events_city")
+  @@index([date], map: "idx_events_date")
+  @@map("events")
+}
+
+model EventParticipant {
+  eventId   Int      @map("event_id")
+  userId    Int      @map("user_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@map("event_participants")
+}
+
+model Notification {
+  id         Int      @id @default(autoincrement())
+  eventType  String   @map("event_type")
+  payload    Json
+  signature  String
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@map("notifications")
+}
+

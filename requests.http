@@ -1,0 +1,601 @@
+# CampusConnect - Test Requests
+# VS Code REST Client extension is recommended.
+
+@nestjs = http://localhost:3000
+@go = http://localhost:8080
+@apiKey = replace-with-a-strong-api-key
+@primaryEmail = yman{{$timestamp}}@campusconnect.dev
+@secondaryEmail = second{{$timestamp}}@campusconnect.dev
+
+# =========================
+# NestJS REST API
+# =========================
+
+### G11.1 — NestJS health after docker-compose startup (200)
+GET {{nestjs}}/health
+
+### G11.2 — Go health after docker-compose startup (200)
+GET {{go}}/health
+
+### G10.1 — Swagger UI is reachable (200)
+GET {{nestjs}}/api-docs
+
+### G8.1 — Register primary user (201)
+# @name registerPrimary
+POST {{nestjs}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "name": "YMAN ALSHEABE",
+  "email": "{{primaryEmail}}",
+  "password": "StrongPassword123!"
+}
+
+### G1.1 — Create user via User CRUD (201)
+# @name createSecondaryUser
+POST {{nestjs}}/api/v1/users
+Content-Type: application/json
+
+{
+  "name": "Second User",
+  "email": "{{secondaryEmail}}",
+  "password": "StrongPassword123!"
+}
+
+### G1.2 — Duplicate email returns 409
+POST {{nestjs}}/api/v1/users
+Content-Type: application/json
+
+{
+  "name": "Duplicate User",
+  "email": "{{secondaryEmail}}",
+  "password": "StrongPassword123!"
+}
+
+### G9.1 — Validation error returns RFC 7807 problem details (422)
+POST {{nestjs}}/api/v1/users
+Content-Type: application/json
+
+{
+  "name": "",
+  "email": "not-an-email",
+  "password": "123"
+}
+
+### G8.2 — Login primary user and capture JWT (200)
+# @name loginPrimary
+POST {{nestjs}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{primaryEmail}}",
+  "password": "StrongPassword123!"
+}
+
+### G8.5 — Login secondary user and capture JWT (200)
+# @name loginSecondary
+POST {{nestjs}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{secondaryEmail}}",
+  "password": "StrongPassword123!"
+}
+
+@token = {{loginPrimary.response.body.$.accessToken}}
+@secondaryToken = {{loginSecondary.response.body.$.accessToken}}
+@secondaryUserId = {{createSecondaryUser.response.body.$.id}}
+
+### G1.3 — List users (200)
+GET {{nestjs}}/api/v1/users
+
+### G1.4 — Get user by id (200)
+GET {{nestjs}}/api/v1/users/{{secondaryUserId}}
+
+### G1.5 — Missing user returns 404
+GET {{nestjs}}/api/v1/users/999999
+
+### G1.6 — Update user name (200)
+PATCH {{nestjs}}/api/v1/users/{{secondaryUserId}}
+Content-Type: application/json
+
+{
+  "name": "Second User Updated"
+}
+
+### G2.1 — Create event without JWT returns 401
+POST {{nestjs}}/api/v1/events
+Content-Type: application/json
+
+{
+  "title": "Unauthorized Event",
+  "description": "This request should fail without a bearer token.",
+  "category": "tech",
+  "city": "Istanbul",
+  "date": "2026-04-10T18:00:00.000Z",
+  "maxParticipants": 10
+}
+
+### G2.2 — Create event with JWT (201)
+# @name createEvent
+POST {{nestjs}}/api/v1/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "AI Networking Night {{$timestamp}}",
+  "description": "Meet peers, speakers, and alumni interested in AI.",
+  "category": "tech",
+  "city": "Istanbul",
+  "date": "2026-04-10T18:00:00.000Z",
+  "maxParticipants": 1
+}
+
+@eventId = {{createEvent.response.body.$.id}}
+
+### G2.3 — Event list pagination (200)
+GET {{nestjs}}/api/v1/events?page=1&limit=5
+
+### G2.4 — Event filtering by category and city (200)
+GET {{nestjs}}/api/v1/events?category=tech&city=Istanbul
+
+### G2.5 — Event sorting by date desc (200)
+GET {{nestjs}}/api/v1/events?sort=date&order=desc
+
+### G2.6 — Get event by id (200)
+GET {{nestjs}}/api/v1/events/{{eventId}}
+
+### G2.7 — Missing event returns 404
+GET {{nestjs}}/api/v1/events/999999
+
+### G2.8 — Update event city (200)
+PATCH {{nestjs}}/api/v1/events/{{eventId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "city": "Ankara"
+}
+
+# =========================
+# NestJS GraphQL
+# =========================
+
+### G3.1 — GraphQL events query (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+X-REQUEST-TYPE: GraphQL
+
+query {
+  events {
+    id
+    title
+    category
+    city
+    date
+    participantCount
+  }
+}
+
+### G3.2 — GraphQL nested participants query (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+X-REQUEST-TYPE: GraphQL
+
+query EventById($id: Int!) {
+  event(id: $id) {
+    id
+    title
+    maxParticipants
+    participants {
+      id
+      name
+      email
+    }
+  }
+}
+
+{
+  "id": {{eventId}}
+}
+
+### G4.1 — GraphQL nested query for DataLoader / N+1 inspection (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+X-REQUEST-TYPE: GraphQL
+
+query EventWithParticipants($id: Int!) {
+  event(id: $id) {
+    id
+    title
+    participants {
+      id
+      name
+      email
+    }
+  }
+}
+
+{
+  "id": {{eventId}}
+}
+
+### G3.3 — GraphQL myEvents without JWT returns auth error
+POST {{nestjs}}/graphql
+Content-Type: application/json
+X-REQUEST-TYPE: GraphQL
+
+query {
+  myEvents {
+    id
+    title
+  }
+}
+
+### G3.4 — GraphQL joinEvent with primary user (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+Authorization: Bearer {{token}}
+X-REQUEST-TYPE: GraphQL
+
+mutation JoinEvent($eventId: Int!) {
+  joinEvent(eventId: $eventId) {
+    id
+    title
+    participantCount
+    participants {
+      name
+    }
+  }
+}
+
+{
+  "eventId": {{eventId}}
+}
+
+### G3.5 — GraphQL myEvents with JWT (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+Authorization: Bearer {{token}}
+X-REQUEST-TYPE: GraphQL
+
+query {
+  myEvents {
+    id
+    title
+    date
+  }
+}
+
+### G3.6 — GraphQL joinEvent rejects full event (conflict in GraphQL error extensions)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+Authorization: Bearer {{secondaryToken}}
+X-REQUEST-TYPE: GraphQL
+
+mutation JoinEvent($eventId: Int!) {
+  joinEvent(eventId: $eventId) {
+    id
+    title
+    participantCount
+  }
+}
+
+{
+  "eventId": {{eventId}}
+}
+
+### G3.7 — GraphQL leaveEvent (200)
+POST {{nestjs}}/graphql
+Content-Type: application/json
+Authorization: Bearer {{token}}
+X-REQUEST-TYPE: GraphQL
+
+mutation LeaveEvent($eventId: Int!) {
+  leaveEvent(eventId: $eventId) {
+    id
+    title
+    participantCount
+  }
+}
+
+{
+  "eventId": {{eventId}}
+}
+
+# =========================
+# Go Service
+# =========================
+
+### G5.1 — Event creation webhook flow is triggered by G2.2
+GET {{go}}/api/v1/notifications
+X-API-Key: {{apiKey}}
+
+### G5.2 — Invalid webhook signature returns 401
+POST {{go}}/api/v1/webhooks/events
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+X-Webhook-Signature: sha256=deadbeef
+
+{
+  "event": "event.created",
+  "data": {
+    "id": 999,
+    "title": "Tampered Event",
+    "date": "2026-04-10T18:00:00.000Z"
+  }
+}
+
+### G6.1 — Analytics popular events (200)
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G6.2 — Analytics categories (200)
+GET {{go}}/api/v1/analytics/categories
+X-API-Key: {{apiKey}}
+
+### G6.3 — Analytics weekly last 7 days (200)
+GET {{go}}/api/v1/analytics/weekly
+X-API-Key: {{apiKey}}
+
+### G7.1 — Missing API key returns 401
+GET {{go}}/api/v1/notifications
+
+### G7.2 — Invalid API key returns 401
+GET {{go}}/api/v1/notifications
+X-API-Key: wrong-key
+
+### G7.3 — Valid API key returns 200
+GET {{go}}/api/v1/notifications
+X-API-Key: {{apiKey}}
+
+### G7.10 — Rate limit warmup 01
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.11 — Rate limit warmup 02
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.12 — Rate limit warmup 03
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.13 — Rate limit warmup 04
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.14 — Rate limit warmup 05
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.15 — Rate limit warmup 06
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.16 — Rate limit warmup 07
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.17 — Rate limit warmup 08
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.18 — Rate limit warmup 09
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.19 — Rate limit warmup 10
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.20 — Rate limit warmup 11
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.21 — Rate limit warmup 12
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.22 — Rate limit warmup 13
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.23 — Rate limit warmup 14
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.24 — Rate limit warmup 15
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.25 — Rate limit warmup 16
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.26 — Rate limit warmup 17
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.27 — Rate limit warmup 18
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.28 — Rate limit warmup 19
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.29 — Rate limit warmup 20
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.30 — Rate limit warmup 21
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.31 — Rate limit warmup 22
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.32 — Rate limit warmup 23
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.33 — Rate limit warmup 24
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.34 — Rate limit warmup 25
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.35 — Rate limit warmup 26
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.36 — Rate limit warmup 27
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.37 — Rate limit warmup 28
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.38 — Rate limit warmup 29
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.39 — Rate limit warmup 30
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.40 — Rate limit warmup 31
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.41 — Rate limit warmup 32
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.42 — Rate limit warmup 33
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.43 — Rate limit warmup 34
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.44 — Rate limit warmup 35
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.45 — Rate limit warmup 36
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.46 — Rate limit warmup 37
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.47 — Rate limit warmup 38
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.48 — Rate limit warmup 39
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.49 — Rate limit warmup 40
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.50 — Rate limit warmup 41
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.51 — Rate limit warmup 42
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.52 — Rate limit warmup 43
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.53 — Rate limit warmup 44
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.54 — Rate limit warmup 45
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.55 — Rate limit warmup 46
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.56 — Rate limit warmup 47
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.57 — Rate limit warmup 48
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.58 — Rate limit warmup 49
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.59 — Rate limit warmup 50
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.60 — Rate limit warmup 51
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.61 — Rate limit warmup 52
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.62 — Rate limit warmup 53
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.63 — Rate limit warmup 54
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.64 — Rate limit warmup 55
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.65 — Rate limit warmup 56
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.66 — Rate limit warmup 57
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.67 — Rate limit warmup 58
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.68 — Rate limit warmup 59
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.69 — Rate limit warmup 60
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G7.70 — Rate limit exceeded returns 429 and Retry-After
+GET {{go}}/api/v1/analytics/popular
+X-API-Key: {{apiKey}}
+
+### G1.7 — Delete user (204)
+DELETE {{nestjs}}/api/v1/users/{{secondaryUserId}}
+
+### G2.9 — Delete event (204)
+DELETE {{nestjs}}/api/v1/events/{{eventId}}
+Authorization: Bearer {{token}}
