@@ -1,7 +1,6 @@
 # CampusConnect
 
-**Öğrenci:** YMAN ALSHEABE  
-**Okul No:** 23080410056
+
 
 Üniversite öğrenci toplulukları için geliştirilen polyglot backend platformu. NestJS ana servis olarak kullanıcı, etkinlik, GraphQL ve JWT akışlarını yönetir; Go servisi ise bildirim, webhook, analytics, API key doğrulama ve rate limiting katmanlarını sağlar.
 
